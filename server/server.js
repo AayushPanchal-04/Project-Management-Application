@@ -12,8 +12,23 @@ import { serve } from "inngest/express";
 
 const app = express();
 
+// Frontends allowed to call this API (no trailing slash)
+const allowedOrigins = [
+    'https://project-management-application-sloo.vercel.app',
+    'http://localhost:5173',
+    ...(process.env.CLIENT_URL ? process.env.CLIENT_URL.split(',').map((url) => url.trim()) : []),
+];
+
 app.use(express.json());
-app.use(cors());
+app.use(cors({
+    origin: (origin, callback) => {
+        // Requests without an Origin (server-to-server, e.g. Inngest, curl) are allowed
+        if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
+        // Other sites get no CORS headers, so the browser blocks them
+        return callback(null, false);
+    },
+    credentials: true,
+}));
 
 app.get('/', (req, res) => res.send('Server is live!'));
 
