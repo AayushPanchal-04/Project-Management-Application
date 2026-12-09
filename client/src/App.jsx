@@ -6,9 +6,10 @@ import Projects from './pages/Projects'
 import Team from './pages/Team'
 import ProjectDetails from './pages/ProjectDetails'
 import TaskDetails from './pages/TaskDetails'
+import Settings from './pages/Settings'
 import Landing from './pages/Landing'
 import SignInPage from './pages/SignInPage'
-import { useAuth } from '@clerk/clerk-react'
+import { useAuth } from './context/AuthContext'
 import { Loader2Icon } from 'lucide-react'
 
 // Guards the app routes: signed-out visitors are sent to the sign-in page
@@ -46,6 +47,7 @@ const App = () => {
                     <Route path="/team" element={<Team />} />
                     <Route path="/projectsDetail" element={<ProjectDetails />} />
                     <Route path="/taskDetails" element={<TaskDetails />} />
+                    <Route path="/settings" element={<Settings />} />
                 </Route>
 
                 <Route path="*" element={<Navigate to="/" replace />} />

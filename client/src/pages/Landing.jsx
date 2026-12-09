@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useDispatch, useSelector } from 'react-redux'
-import { useAuth } from '@clerk/clerk-react'
+import { useAuth } from '../context/AuthContext'
 import { loadTheme, toggleTheme } from '../features/themeSlice'
 import {
     LayoutDashboardIcon,
@@ -139,7 +139,7 @@ const techStack = [
     'Express',
     'Prisma',
     'PostgreSQL',
-    'Clerk',
+    'JWT',
     'Inngest',
 ]
 
@@ -268,7 +268,7 @@ const steps = [
 ]
 
 const highlights = [
-    { icon: Lock, title: 'Secure by default', description: 'Clerk handles sign-in and sessions; every API route requires a valid token.' },
+    { icon: Lock, title: 'Secure by default', description: 'Passwords are hashed with bcrypt and sessions use signed tokens; every API route requires a valid token.' },
     { icon: Clock, title: 'Nothing goes overdue silently', description: 'Due-date reminders reach assignees before a deadline slips.' },
     { icon: CheckCircle, title: 'One source of truth', description: 'Projects, tasks and comments live together instead of across tools.' },
 ]
@@ -276,7 +276,7 @@ const highlights = [
 const faqs = [
     {
         question: 'How do I get started?',
-        answer: 'Sign in with Clerk, create your first workspace and you are ready to add projects and tasks. Existing team members can be invited straight into the workspace.',
+        answer: 'Sign up with your email and a password, create your first workspace and you are ready to add projects and tasks. Existing team members can be invited straight into the workspace.',
     },
     {
         question: 'How are permissions handled?',
@@ -454,7 +454,7 @@ const Landing = () => {
                         <Reveal delay={320}>
                             <ul className="mt-9 grid grid-cols-1 gap-x-8 gap-y-3 sm:grid-cols-2">
                                 {[
-                                    'Secure sign-in with Clerk',
+                                    'Secure email & password sign-in',
                                     'Role-based permissions',
                                     'Assignment and due-date emails',
                                     'Dark and light themes',
@@ -831,7 +831,7 @@ const Landing = () => {
                             Project Management — built with React, Express and Prisma.
                         </p>
                         <p className="text-xs text-zinc-400 dark:text-zinc-500">
-                            Secure authentication by Clerk.
+                            Secure email & password authentication.
                         </p>
                     </div>
                 </div>

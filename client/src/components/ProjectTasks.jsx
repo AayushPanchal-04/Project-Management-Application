@@ -2,7 +2,7 @@ import api from "../configs/api";
 import toast from "react-hot-toast";
 import { useState, useMemo } from "react";
 import { format } from "date-fns";
-import { useAuth } from "@clerk/clerk-react";
+import { useAuth } from "../context/AuthContext";
 import { useDispatch } from "react-redux";
 import { deleteTask, updateTask } from "../features/workspaceSlice";
 import { Bug, CalendarIcon, GitCommit, MessageSquare, Square, Trash, XIcon, Zap } from "lucide-react";

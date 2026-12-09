@@ -3,15 +3,16 @@ import { ChevronDown, Check, Plus, Trash2 } from "lucide-react";
 import { useDispatch, useSelector } from "react-redux";
 import { setCurrentWorkspace, deleteWorkspace } from "../features/workspaceSlice";
 import { useNavigate } from "react-router-dom";
-import { useClerk, useOrganizationList, useAuth } from "@clerk/clerk-react";
+import { useAuth } from "../context/AuthContext";
+import CreateWorkspaceDialog from "./CreateWorkspaceDialog";
+import workspaceImgDefault from "../assets/workspace_img_default.png";
 import toast from "react-hot-toast";
 import api from "../configs/api";
 
 function WorkspaceDropdown() {
 
-    const { setActive, userMemberships } = useOrganizationList({ userMemberships: true });
     const { getToken, userId } = useAuth();
-    const { openCreateOrganization } = useClerk()
+    const [isCreateOpen, setIsCreateOpen] = useState(false);
 
     const { workspaces, currentWorkspace } = useSelector((state) => state.workspace);
     const [isOpen, setIsOpen] = useState(false);
@@ -24,7 +25,6 @@ function WorkspaceDropdown() {
         workspace.members?.some((member) => member.userId === userId && member.role === "ADMIN");
 
     const onSelectWorkspace = (workspaceId) => {
-        setActive({ organization: workspaceId });
         dispatch(setCurrentWorkspace(workspaceId))
         setIsOpen(false);
         navigate('/dashboard')
@@ -40,7 +40,6 @@ function WorkspaceDropdown() {
                 headers: { Authorization: `Bearer ${await getToken()}` },
             });
             dispatch(deleteWorkspace(workspace.id));
-            userMemberships?.revalidate?.();
             toast.dismissAll();
             toast.success(data.message);
         } catch (error) {
@@ -60,17 +59,11 @@ function WorkspaceDropdown() {
         return () => document.removeEventListener("mousedown", handleClickOutside);
     }, []);
 
-    useEffect(() => {
-        if (currentWorkspace) {
-            setActive({ organization: currentWorkspace.id });
-        }
-    }, [currentWorkspace?.id]);
-
     return (
         <div className="relative m-4" ref={dropdownRef}>
             <button onClick={() => setIsOpen(prev => !prev)} className="w-full flex items-center justify-between p-3 h-auto text-left rounded hover:bg-gray-100 dark:hover:bg-zinc-800" >
                 <div className="flex items-center gap-3">
-                    <img src={currentWorkspace?.image_url} alt={currentWorkspace?.name} className="w-8 h-8 rounded shadow" />
+                    <img src={currentWorkspace?.image_url || workspaceImgDefault} alt={currentWorkspace?.name} className="w-8 h-8 rounded shadow" />
                     <div className="min-w-0 flex-1">
                         <p className="font-semibold text-gray-800 dark:text-white text-sm truncate">
                             {currentWorkspace?.name || "Select Workspace"}
@@ -92,7 +85,7 @@ function WorkspaceDropdown() {
                         <div className="max-h-64 overflow-y-auto">
                             {workspaces.map((workspace) => (
                                 <div key={workspace.id} onClick={() => onSelectWorkspace(workspace.id)} className="flex items-center gap-3 p-2 cursor-pointer rounded hover:bg-gray-100 dark:hover:bg-zinc-800 group" >
-                                    <img src={workspace.image_url} alt={workspace.name} className="w-6 h-6 rounded" />
+                                    <img src={workspace.image_url || workspaceImgDefault} alt={workspace.name} className="w-6 h-6 rounded" />
                                     <div className="flex-1 min-w-0">
                                         <p className="text-sm font-medium text-gray-800 dark:text-white truncate">
                                             {workspace.name}
@@ -122,13 +115,14 @@ function WorkspaceDropdown() {
 
                     <hr className="border-gray-200 dark:border-zinc-700" />
 
-                    <div onClick={() => { openCreateOrganization(); setIsOpen(false); }} className="p-2 cursor-pointer rounded group hover:bg-gray-100 dark:hover:bg-zinc-800" >
+                    <div onClick={() => { setIsCreateOpen(true); setIsOpen(false); }} className="p-2 cursor-pointer rounded group hover:bg-gray-100 dark:hover:bg-zinc-800" >
                         <p className="flex items-center text-xs gap-2 my-1 w-full text-blue-600 dark:text-blue-400 group-hover:text-blue-500 dark:group-hover:text-blue-300">
                             <Plus className="w-4 h-4" /> Create Workspace
                         </p>
                     </div>
                 </div>
             )}
+            <CreateWorkspaceDialog isOpen={isCreateOpen} onClose={() => setIsCreateOpen(false)} />
         </div>
     );
 }

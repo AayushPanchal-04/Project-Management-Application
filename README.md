@@ -1,6 +1,6 @@
 # Project Management Application
 
-A full-stack project management app where teams organize work into **workspaces**, **projects**, and **tasks**. Authentication and workspaces are powered by **Clerk** (a workspace maps 1:1 to a Clerk Organization), the API is an **Express + Prisma** server backed by **PostgreSQL (Neon)**, and the UI is a **React + Vite + Tailwind** SPA.
+A full-stack project management app where teams organize work into **workspaces**, **projects**, and **tasks**. Authentication is built in (email + password, bcrypt-hashed, JWT sessions), the API is an **Express + Prisma** server backed by **PostgreSQL (Neon)**, and the UI is a **React + Vite + Tailwind** SPA.
 
 ---
 
@@ -26,8 +26,8 @@ A full-stack project management app where teams organize work into **workspaces*
 
 ## Features
 
-- **Authentication** with Clerk (email/password, Google, etc.)
-- **Workspaces** — each workspace is a Clerk Organization, so members and roles are managed by Clerk
+- **Authentication** — built-in sign up / sign in with email + password (bcrypt hashes, JWT tokens), profile and password management
+- **Workspaces** — create workspaces, add members by email, assign `ADMIN` / `MEMBER` roles
 - **Role-based permissions** — `ADMIN` vs `MEMBER` per workspace
 - **Projects** — create, edit, delete, with status, priority, progress, and start/end dates
 - **Tasks** — create, update, delete, assign to members, with status/type/priority and due dates
@@ -38,7 +38,6 @@ A full-stack project management app where teams organize work into **workspaces*
 - **Dark / light theme** toggle (persisted to localStorage)
 - **Email notifications** — task assignment + due-date reminders via Inngest + SMTP
 - **Cascade deletes** — deleting a workspace/project removes its projects/tasks/comments
-- **Auto-sync** — Clerk users and organizations are synced into the database
 
 ---
 
@@ -52,7 +51,6 @@ A full-stack project management app where teams organize work into **workspaces*
 | Tailwind CSS 4 | Styling |
 | Redux Toolkit | Global state (`workspace`, `theme` slices) |
 | React Router 7 | Routing |
-| `@clerk/clerk-react` | Authentication + organizations |
 | axios | HTTP client |
 | lucide-react | Icons |
 | recharts | Dashboard charts |
@@ -66,8 +64,9 @@ A full-stack project management app where teams organize work into **workspaces*
 | Express 5 | HTTP API |
 | Prisma 6 | ORM (`@prisma/adapter-neon` driver adapter) |
 | `@neondatabase/serverless` | Neon PostgreSQL driver |
-| `@clerk/express` | Auth middleware (`clerkMiddleware`, `req.auth()`) |
-| Inngest | Background jobs / Clerk webhook handlers |
+| bcryptjs | Password hashing |
+| jsonwebtoken | Session tokens (JWT) |
+| Inngest | Background jobs (task emails) |
 | Nodemailer | Sending task emails |
 | CORS, dotenv, nodemon | Standard tooling |
 
@@ -82,18 +81,19 @@ project-management/
 │   │   ├── app/store.js        # Redux store
 │   │   ├── components/         # Reusable UI (ProjectCard, Sidebar, WorkspaceDropdown, ...)
 │   │   ├── configs/api.js      # axios instance (baseURL = VITE_BASEURL)
+│   │   ├── context/AuthContext.jsx # Auth state: login, register, logout, getToken
 │   │   ├── features/           # Redux slices: workspaceSlice.js, themeSlice.js
-│   │   ├── pages/              # Layout, Dashboard, Projects, ProjectDetails, TaskDetails, Team, Settings
+│   │   ├── pages/              # Layout, Login, Dashboard, Projects, ProjectDetails, TaskDetails, Team, Settings
 │   │   ├── App.jsx             # Routes
-│   │   └── main.jsx            # Entry point (ClerkProvider + Redux Provider)
+│   │   └── main.jsx            # Entry point (AuthProvider + Redux Provider)
 │   └── .env                    # Client environment variables
 │
 └── server/                     # Express API
     ├── configs/                # prisma.js, nodemailer.js
-    ├── controllers/            # workspaceController, projectController, taskController, commentController
-    ├── middlewares/            # authMiddleware.js (protect)
-    ├── routes/                 # workspaceRoutes, projectRoutes, taskRoutes, commentRoutes
-    ├── inngest/index.js        # Clerk sync functions + task email jobs
+    ├── controllers/            # authController, workspaceController, projectController, taskController, commentController
+    ├── middlewares/            # authMiddleware.js (protect: verifies JWT)
+    ├── routes/                 # authRoutes, workspaceRoutes, projectRoutes, taskRoutes, commentRoutes
+    ├── inngest/index.js        # Task assignment / reminder email jobs
     ├── prisma/schema.prisma    # Database schema
     ├── server.js               # Entry point
     └── .env                    # Server environment variables
@@ -105,8 +105,7 @@ project-management/
 
 - **Node.js 18+** (Node 20+ recommended) and npm
 - A **PostgreSQL** database — a free [Neon](https://neon.tech) project works out of the box
-- A **Clerk** account and application — [clerk.com](https://clerk.com)
-- (Optional) An **Inngest** account for webhook sync and email jobs
+- (Optional) An **Inngest** account for email jobs
 - (Optional) An SMTP provider (e.g. [Brevo](https://brevo.com)) to actually send emails
 
 ---
@@ -134,9 +133,7 @@ Create `server/.env` (see [Environment Variables](#environment-variables) for th
 ```env
 NODE_ENV="development"
 
-CLERK_PUBLISHABLE_KEY=pk_test_xxxxxxxxxxxxxxxxxxxx
-CLERK_SECRET_KEY=sk_test_xxxxxxxxxxxxxxxxxxxx
-CLERK_WEBHOOK_SECRET=whsec_xxxxxxxxxxxxxxxxxxxx
+JWT_SECRET="a-long-random-string"   # e.g. node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
 
 DATABASE_URL="postgresql://user:password@host-pooler.aws.neon.tech/neondb?sslmode=require"
 DIRECT_URL="postgresql://user:password@host.aws.neon.tech/neondb?sslmode=require"
@@ -175,12 +172,9 @@ npm install
 Create `client/.env`:
 
 ```env
-VITE_CLERK_PUBLISHABLE_KEY="pk_test_xxxxxxxxxxxxxxxxxxxx"
 VITE_BASEURL=http://localhost:5000
 ```
 
-> `VITE_CLERK_PUBLISHABLE_KEY` must be the **same** Clerk application as `CLERK_PUBLISHABLE_KEY` on the server.
->
 > `VITE_BASEURL` must point at your running API server, with **no trailing slash**.
 
 ### 4. Run both apps
@@ -193,7 +187,7 @@ cd server && npm run server     # http://localhost:5000
 cd client && npm run dev        # http://localhost:5173
 ```
 
-Open **http://localhost:5173**, sign in, and create a workspace.
+Open **http://localhost:5173**, sign up, and create a workspace.
 
 ---
 
@@ -205,9 +199,7 @@ Open **http://localhost:5173**, sign in, and create a workspace.
 | --- | --- | --- |
 | `NODE_ENV` | No | `development` or `production`. Defaults to development. |
 | `PORT` | No | API port. Defaults to `5000`. |
-| `CLERK_PUBLISHABLE_KEY` | **Yes** | Clerk publishable key (`pk_test_...` / `pk_live_...`). |
-| `CLERK_SECRET_KEY` | **Yes** | Clerk secret key (`sk_test_...`). Used by `clerkMiddleware` and for syncing users/organizations. **Never expose this.** |
-| `CLERK_WEBHOOK_SECRET` | Yes* | Signing secret (`whsec_...`) used by Clerk webhooks. *Needed for webhook-driven sync; the app also self-syncs on `GET /api/workspaces`, so local development works without it.* |
+| `JWT_SECRET` | **Yes** | Secret used to sign login tokens. Use a long random string. **Never expose this.** Changing it logs everyone out. |
 | `DATABASE_URL` | **Yes** | Pooled PostgreSQL connection string. |
 | `DIRECT_URL` | **Yes** | Direct (non-pooled) connection string. Used by Prisma for migrations. |
 | `INNGEST_EVENT_KEY` | No | Inngest event key for sending events. |
@@ -220,27 +212,19 @@ Open **http://localhost:5173**, sign in, and create a workspace.
 
 | Variable | Required | Description |
 | --- | --- | --- |
-| `VITE_CLERK_PUBLISHABLE_KEY` | **Yes** | Clerk publishable key. Must match the server's Clerk app. |
 | `VITE_BASEURL` | **Yes** | Base URL of the API, e.g. `http://localhost:5000` (no trailing slash). |
 
 > Vite only exposes variables prefixed with `VITE_`. After editing `client/.env`, restart the dev server.
 
 ---
 
-## How Workspaces Work
+## How Auth & Workspaces Work
 
-This is the most important concept to understand:
-
-1. A **workspace** in this app **is** a Clerk **Organization**. Its `id` in the database is the Clerk organization id (e.g. `org_3LX...`).
-2. Members and roles live in Clerk. `workspace.ownerId` maps to the Clerk `created_by` user id.
-3. On every `GET /api/workspaces`, the server **syncs** the signed-in user and all of their Clerk organizations into PostgreSQL:
-   - Creates/updates the `User` row if missing
-   - Upserts each `Workspace` and `WorkspaceMember` (mapping `org:admin` → `ADMIN`, everything else → `MEMBER`)
-   - Removes any workspace the user belongs to that no longer exists in Clerk
-4. This differs from a pure webhook setup — **Clerk webhooks cannot reach `localhost`**, so the app also syncs on request. That is why the app works locally without a tunnel.
-5. Deleting a workspace deletes the Clerk organization **first**, then the database row (so a failed Clerk delete can't silently resurrect the workspace).
-
-`Inngest` functions in `server/inngest/index.js` provide the same sync for the webhook events (`clerk/user.created`, `clerk/organization.created`, `clerk/organization.deleted`, etc.) when webhooks are reachable, plus the task-assignment and due-date reminder emails.
+1. **Sign up / sign in** — `POST /api/auth/register` and `POST /api/auth/login` return a JWT (valid 7 days). Passwords are stored as bcrypt hashes and never returned by the API.
+2. The client keeps the token in `localStorage` (`AuthContext`) and sends it as `Authorization: Bearer <token>`. On a `401` it logs the user out.
+3. **Workspaces** are created in the app (`POST /api/workspaces`); the creator becomes `ADMIN`.
+4. **Members** — a workspace admin adds an existing user by email (Team → Invite Member) as `ADMIN` or `MEMBER`. The person must have signed up first.
+5. Deleting a workspace (admins only) cascades to its projects, tasks and comments.
 
 **Permissions:** destructive and administrative actions require the user to be an `ADMIN` of the workspace.
 
@@ -248,20 +232,31 @@ This is the most important concept to understand:
 
 ## API Reference
 
-All routes except `/` and `/api/inngest` require authentication. Send the Clerk session token as a Bearer token:
+All routes except `/`, `/api/inngest`, `/api/auth/register` and `/api/auth/login` require authentication. Send the JWT as a Bearer token:
 
 ```
-Authorization: Bearer <clerk-session-token>
+Authorization: Bearer <token>
 ```
 
-The client obtains it via `getToken()` from `@clerk/clerk-react`.
+The client obtains it via `getToken()` from `client/src/context/AuthContext.jsx`.
+
+### Auth — `/api/auth`
+
+| Method | Endpoint | Description |
+| --- | --- | --- |
+| `POST` | `/register` | Body `{ name, email, password }` (password ≥ 6 chars). Returns `{ token, user }`. |
+| `POST` | `/login` | Body `{ email, password }`. Returns `{ token, user }`. |
+| `GET` | `/me` | Current user. |
+| `PUT` | `/profile` | Body `{ name?, image?, currentPassword?, newPassword? }`. |
 
 ### Workspaces — `/api/workspaces`
 
 | Method | Endpoint | Description |
 | --- | --- | --- |
-| `GET` | `/` | Get all workspaces for the signed-in user (with members, projects, tasks, comments). Also triggers the Clerk → DB sync. |
-| `DELETE` | `/:id` | Delete a workspace. Deletes the Clerk organization first, then the DB row. Requires `ADMIN`. |
+| `GET` | `/` | Get all workspaces for the signed-in user (with members, projects, tasks, comments). |
+| `POST` | `/` | Create a workspace. Body `{ name, description? }`. Creator becomes `ADMIN`. |
+| `POST` | `/:id/members` | Add an existing user. Body `{ email, role: "ADMIN" \| "MEMBER" }`. Requires `ADMIN`. |
+| `DELETE` | `/:id` | Delete a workspace. Requires `ADMIN`. |
 
 ### Projects — `/api/projects`
 
@@ -300,8 +295,8 @@ The client obtains it via `getToken()` from `@clerk/clerk-react`.
 
 Defined in `server/prisma/schema.prisma`. Core models:
 
-- **User** — mirrors a Clerk user (`id` = Clerk user id). Has workspaces, owned projects, assigned tasks, comments.
-- **Workspace** — mirrors a Clerk organization (`id` = Clerk org id). Unique `slug`, owner, members, projects.
+- **User** — app account (`id` = UUID, unique `email`, bcrypt `password` hash). Has workspaces, owned projects, assigned tasks, comments.
+- **Workspace** — (`id` = UUID). Unique `slug`, owner, members, projects.
 - **WorkspaceMember** — join table with a `WorkspaceRole` (`ADMIN` / `MEMBER`). Unique per `(userId, workspaceId)`.
 - **Project** — belongs to a workspace, has a `team_lead` (owner), `ProjectStatus`, `Priority`, `progress`, dates, members, tasks.
 - **ProjectMember** — join table. Unique per `(userId, projectId)`.
@@ -339,17 +334,17 @@ All child relations use `onDelete: Cascade`, so deleting a workspace removes its
 
 ## Troubleshooting
 
-**Stuck on the Clerk "Create organization" screen**
-Your Clerk user has no organization yet, so there is no workspace to load. Create one — the app will sync it and load. (Earlier versions auto-created a workspace; that was removed because it generated duplicate organizations.)
+**Stuck on the "Create Workspace" screen**
+Your account doesn't belong to any workspace yet. Create one, or ask a workspace admin to add your email.
 
-**Only some / not all workspaces are visible**
-Workspaces come from Clerk organizations. The server paginates the Clerk membership list, so all of them sync. If a workspace is missing, confirm you're still a member of that organization in Clerk, then reload the app.
+**"No account found with this email" when adding a member**
+The person has to sign up first; then add them again.
 
-**A deleted project or workspace keeps coming back after reload**
-Make sure the server is running the latest code — the sync deletes workspaces that no longer exist in Clerk, and workspace deletion removes the Clerk organization first. If a Clerk delete fails, the API returns an error instead of silently deleting locally.
+**`Unauthorized` / logged out unexpectedly**
+The token is missing, expired (7 days) or was signed with a different `JWT_SECRET`. Sign in again.
 
-**`Unauthorized` on API calls**
-The request had no valid Clerk session token. Check that `CLERK_PUBLISHABLE_KEY` (server) and `VITE_CLERK_PUBLISHABLE_KEY` (client) belong to the **same** Clerk application, then sign out and back in.
+**Existing accounts from the old Clerk setup**
+They have no password yet. Use **Sign up** with the same email to set one; existing workspaces and data are kept.
 
 **`npm install` hangs on the server / Prisma prompt**
 The `postinstall` script runs `npx prisma generate`. Install the Prisma CLI first if it prompts:

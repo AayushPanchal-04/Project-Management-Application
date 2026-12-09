@@ -46,6 +46,7 @@ model User {
     id        String   @id
     name      String
     email     String   @unique
+    password  String?
     image     String   @default("")
     createdAt DateTime @default(now())
     updatedAt DateTime @updatedAt
