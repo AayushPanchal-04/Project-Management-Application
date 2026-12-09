@@ -2,32 +2,32 @@ import { useState, useEffect } from 'react'
 import Navbar from '../components/Navbar'
 import Sidebar from '../components/Sidebar'
 import { Outlet } from 'react-router-dom'
-import { CreateOrganization, SignIn, useAuth, useUser, useOrganizationList } from '@clerk/clerk-react'
+import { useAuth } from '../context/AuthContext'
 import { useDispatch, useSelector } from 'react-redux'
 import { fetchWorkspaces } from '../features/workspaceSlice'
 import { loadTheme } from '../features/themeSlice'
 import { Loader2Icon } from 'lucide-react'
+import Login from './Login'
+import CreateWorkspaceDialog from '../components/CreateWorkspaceDialog'
 
 const Layout = () => {
     const [isSidebarOpen, setIsSidebarOpen] = useState(false)
     const [ready, setReady] = useState(false)
-    const { user, isLoaded } = useUser()
-    const { userMemberships, isLoaded: orgsLoaded } = useOrganizationList({ userMemberships: true })
+    const { user, isLoaded, getToken } = useAuth()
     const { workspaces } = useSelector((state) => state.workspace)
-    const { getToken } = useAuth()
     const dispatch = useDispatch()
-
-    const organizationCount = userMemberships?.data?.length ?? 0
 
     // Initial load of theme
     useEffect(() => {
         dispatch(loadTheme())
     }, [])
 
-    // Load workspaces, and re-load whenever the user's organizations change
-    // (e.g. right after a workspace/organization is created or deleted)
+    // Load workspaces whenever the logged-in user changes
     useEffect(() => {
-        if (!isLoaded || !orgsLoaded || !user?.id) return
+        if (!isLoaded || !user?.id) {
+            setReady(false)
+            return
+        }
 
         let cancelled = false
         dispatch(fetchWorkspaces({ getToken })).finally(() => {
@@ -35,17 +35,9 @@ const Layout = () => {
         })
 
         return () => { cancelled = true }
-    }, [user?.id, isLoaded, orgsLoaded, organizationCount])
+    }, [user?.id, isLoaded])
 
-    if (!user) {
-        return (
-            <div className="flex justify-center items-center h-screen bg-white dark:bg-zinc-950">
-                <SignIn />
-            </div>
-        )
-    }
-
-    if (!ready) {
+    if (!isLoaded || (user && !ready)) {
         return (
             <div className='flex items-center justify-center h-screen bg-white dark:bg-zinc-950'>
                 <Loader2Icon className="size-7 text-blue-500 animate-spin" />
@@ -53,10 +45,14 @@ const Layout = () => {
         )
     }
 
+    if (!user) {
+        return <Login />
+    }
+
     if (workspaces.length === 0) {
         return (
-            <div className="min-h-screen flex justify-center items-center bg-white dark:bg-zinc-950">
-                <CreateOrganization afterCreateOrganizationUrl="/" />
+            <div className="min-h-screen flex justify-center items-center bg-white dark:bg-zinc-950 px-4">
+                <CreateWorkspaceDialog inline />
             </div>
         )
     }

@@ -1,127 +1,100 @@
+import crypto from "crypto";
 import prisma from "../configs/prisma.js";
-import { clerkClient } from "@clerk/express";
 
-// Ensure a user record exists in our database using Clerk data
-const ensureUser = async (userId) => {
-    const existingUser = await prisma.user.findUnique({ where: { id: userId } });
-    if (existingUser) return existingUser;
-
-    const clerkUser = await clerkClient.users.getUser(userId);
-
-    return prisma.user.upsert({
-        where: { id: userId },
-        update: {},
-        create: {
-            id: userId,
-            email: clerkUser.emailAddresses[0]?.emailAddress || `${userId}@clerk.local`,
-            name: [clerkUser.firstName, clerkUser.lastName].filter(Boolean).join(" ") || clerkUser.username || "User",
-            image: clerkUser.imageUrl || "",
+const workspaceInclude = {
+    members: { include: { user: true } },
+    projects: {
+        include: {
+            tasks: { include: { assignee: true, comments: { include: { user: true } } } },
+            members: { include: { user: true } },
         },
-    });
+    },
+    owner: true,
 };
 
-// Clerk paginates organization memberships, so walk every page to avoid
-// silently missing workspaces (and wrongly treating them as deleted).
-const getAllOrganizationMemberships = async (userId) => {
-    const memberships = [];
-    const limit = 100;
-    let offset = 0;
+const isWorkspaceAdmin = (workspace, userId) =>
+    workspace.members.some((member) => member.userId === userId && member.role === "ADMIN");
 
-    while (true) {
-        const { data } = await clerkClient.users.getOrganizationMembershipList({ userId, limit, offset });
-        memberships.push(...data);
-
-        if (data.length < limit) break;
-        offset += limit;
-    }
-
-    return memberships;
-};
-
-// Keep our database in sync with Clerk (the user and their organizations/workspaces)
-const syncUserAndWorkspaces = async (userId) => {
-    await ensureUser(userId);
-
-    const memberships = await getAllOrganizationMemberships(userId);
-
-    for (const membership of memberships) {
-        const org = membership.organization;
-
-        // The organization creator owns the workspace. Create the owner first so the
-        // foreign key is always valid, otherwise fall back to the current user.
-        let ownerId = org.createdBy || userId;
-        if (ownerId !== userId) {
-            try {
-                await ensureUser(ownerId);
-            } catch (error) {
-                ownerId = userId;
-            }
-        }
-
-        const slug = org.slug || org.id;
-
-        await prisma.workspace.upsert({
-            where: { id: org.id },
-            update: { name: org.name, slug, image_url: org.imageUrl || "" },
-            create: {
-                id: org.id,
-                name: org.name,
-                slug,
-                image_url: org.imageUrl || "",
-                ownerId,
-            },
-        });
-
-        await prisma.workspaceMember.upsert({
-            where: { userId_workspaceId: { userId, workspaceId: org.id } },
-            update: {},
-            create: {
-                userId,
-                workspaceId: org.id,
-                role: membership.role === "org:admin" ? "ADMIN" : "MEMBER",
-            },
-        });
-    }
-
-    // Drop workspaces this user can see that no longer exist in Clerk, otherwise
-    // workspaces deleted in Clerk keep reappearing in the app.
-    await prisma.workspace.deleteMany({
-        where: {
-            members: { some: { userId } },
-            id: { notIn: memberships.map((membership) => membership.organization.id) },
-        },
-    });
+const makeSlug = (name) => {
+    const base = String(name).toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "workspace";
+    return `${base}-${crypto.randomBytes(3).toString("hex")}`;
 };
 
 // Get all workspaces for user
 export const getUserWorkspaces = async (req, res) => {
     try {
-
-        const { userId } = await req.auth();
-
-        // Sync with Clerk so the local database reflects the user's organizations
-        try {
-            await syncUserAndWorkspaces(userId);
-        } catch (error) {
-            console.log("Clerk sync failed:", error.message);
-        }
+        const { userId } = req;
 
         const workspaces = await prisma.workspace.findMany({
-            where: {
-                members: { some: { userId: userId } }
-            },
-            include: {
-                members: { include: { user: true } },
-                projects: {
-                    include: {
-                        tasks: { include: { assignee: true, comments: { include: { user: true } } } },
-                        members: { include: { user: true } }
-                    }
-                },
-                owner: true
-            }
+            where: { members: { some: { userId } } },
+            include: workspaceInclude,
         });
         res.json({ workspaces });
+    } catch (error) {
+        console.log(error);
+        res.status(500).json({ message: error.code || error.message });
+    }
+};
+
+// Create a workspace; the creator becomes its ADMIN
+export const createWorkspace = async (req, res) => {
+    try {
+        const { userId } = req;
+        const name = String(req.body.name || "").trim();
+        const description = String(req.body.description || "").trim();
+        const image_url = String(req.body.image_url || "").trim();
+
+        if (!name) {
+            return res.status(400).json({ message: "Workspace name is required" });
+        }
+
+        const workspace = await prisma.workspace.create({
+            data: {
+                id: crypto.randomUUID(),
+                name,
+                slug: makeSlug(name),
+                description: description || null,
+                image_url,
+                ownerId: userId,
+                members: { create: { userId, role: "ADMIN" } },
+            },
+            include: workspaceInclude,
+        });
+
+        res.status(201).json({ workspace, message: "Workspace created successfully" });
+    } catch (error) {
+        console.log(error);
+        res.status(500).json({ message: error.code || error.message });
+    }
+};
+
+// Add an existing user (by email) to a workspace. Admins only.
+export const addWorkspaceMember = async (req, res) => {
+    try {
+        const { userId } = req;
+        const { id } = req.params;
+        const email = String(req.body.email || "").trim().toLowerCase();
+        const role = req.body.role === "ADMIN" ? "ADMIN" : "MEMBER";
+
+        const workspace = await prisma.workspace.findUnique({ where: { id }, include: { members: true } });
+        if (!workspace) {
+            return res.status(404).json({ message: "Workspace not found" });
+        }
+        if (!isWorkspaceAdmin(workspace, userId)) {
+            return res.status(403).json({ message: "Only workspace admins can add members" });
+        }
+
+        const user = await prisma.user.findUnique({ where: { email } });
+        if (!user) {
+            return res.status(404).json({ message: "No account found with this email. Ask them to sign up first." });
+        }
+        if (workspace.members.some((member) => member.userId === user.id)) {
+            return res.status(400).json({ message: "User is already a member of this workspace" });
+        }
+
+        await prisma.workspaceMember.create({ data: { userId: user.id, workspaceId: id, role } });
+
+        res.json({ message: "Member added successfully" });
     } catch (error) {
         console.log(error);
         res.status(500).json({ message: error.code || error.message });
@@ -131,7 +104,7 @@ export const getUserWorkspaces = async (req, res) => {
 // Delete workspace
 export const deleteWorkspace = async (req, res) => {
     try {
-        const { userId } = await req.auth();
+        const { userId } = req;
         const { id } = req.params;
 
         const workspace = await prisma.workspace.findUnique({
@@ -143,21 +116,11 @@ export const deleteWorkspace = async (req, res) => {
             return res.status(404).json({ message: "Workspace not found" });
         }
 
-        // Only allow workspace admins to delete
-        const isAdmin = workspace.members.some(
-            (member) => member.userId === userId && member.role === "ADMIN"
-        );
-
-        if (!isAdmin) {
+        if (!isWorkspaceAdmin(workspace, userId)) {
             return res.status(403).json({ message: "Only workspace admins can delete a workspace" });
         }
 
-        // Delete in Clerk first. If this fails the organization still exists, and the
-        // next sync would recreate the workspace, so we must surface the error instead
-        // of silently keeping it around.
-        await clerkClient.organizations.deleteOrganization(id);
-
-        // Delete in Prisma (cascading will handle projects/tasks/members)
+        // Cascading deletes handle projects/tasks/members
         await prisma.workspace.delete({ where: { id } });
 
         res.json({ message: "Workspace deleted successfully" });

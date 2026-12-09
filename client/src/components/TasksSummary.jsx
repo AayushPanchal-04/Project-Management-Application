@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { ArrowRight, Clock, AlertTriangle, User } from "lucide-react";
-import { useUser } from "@clerk/clerk-react";
+import { useUser } from "../context/AuthContext";
 import { useSelector } from "react-redux";
 
 export default function TasksSummary() {

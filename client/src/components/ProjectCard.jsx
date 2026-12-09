@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { useDispatch } from "react-redux";
-import { useAuth } from "@clerk/clerk-react";
+import { useAuth } from "../context/AuthContext";
 import { Trash2 } from "lucide-react";
 import toast from "react-hot-toast";
 import api from "../configs/api";

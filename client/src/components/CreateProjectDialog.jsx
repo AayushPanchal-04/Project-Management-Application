@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { XIcon } from "lucide-react";
-import { useAuth } from "@clerk/clerk-react";
+import { useAuth } from "../context/AuthContext";
 import { useDispatch, useSelector } from "react-redux";
 import { addProject } from "../features/workspaceSlice";
 import toast from "react-hot-toast";

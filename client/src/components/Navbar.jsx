@@ -1,5 +1,5 @@
 import { SearchIcon, PanelLeft } from 'lucide-react'
-import { UserButton } from '@clerk/clerk-react'
+import UserMenu from './UserMenu'
 import { useDispatch, useSelector } from 'react-redux'
 import { toggleTheme } from '../features/themeSlice'
 import { MoonIcon, SunIcon } from 'lucide-react'
@@ -43,7 +43,7 @@ const Navbar = ({ setIsSidebarOpen }) => {
                     </button>
 
                     {/* User Button */}
-                    <UserButton />
+                    <UserMenu />
                 </div>
             </div>
         </div>

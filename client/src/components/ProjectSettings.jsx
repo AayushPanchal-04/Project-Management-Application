@@ -2,7 +2,7 @@ import { format } from "date-fns";
 import { useDispatch } from "react-redux";
 import { Plus, Save } from "lucide-react";
 import { useEffect, useState } from "react";
-import { useAuth } from "@clerk/clerk-react";
+import { useAuth } from "../context/AuthContext";
 import { fetchWorkspaces } from "../features/workspaceSlice";
 import api from "../configs/api";
 import toast from "react-hot-toast";

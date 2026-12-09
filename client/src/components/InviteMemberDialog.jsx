@@ -1,17 +1,20 @@
 import { useState } from "react";
 import { Mail, UserPlus } from "lucide-react";
 import toast from "react-hot-toast";
-import { useOrganization } from "@clerk/clerk-react";
-import { useSelector } from "react-redux";
+import { useDispatch, useSelector } from "react-redux";
+import { useAuth } from "../context/AuthContext";
+import api from "../configs/api";
+import { fetchWorkspaces } from "../features/workspaceSlice";
 
 const InviteMemberDialog = ({ isDialogOpen, setIsDialogOpen }) => {
-    const { organization } = useOrganization();
+    const { getToken } = useAuth();
+    const dispatch = useDispatch();
 
     const currentWorkspace = useSelector((state) => state.workspace?.currentWorkspace || null);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [formData, setFormData] = useState({
         email: "",
-        role: "org:member",
+        role: "MEMBER",
     });
 
     const handleSubmit = async (e) => {
@@ -19,9 +22,11 @@ const InviteMemberDialog = ({ isDialogOpen, setIsDialogOpen }) => {
         setIsSubmitting(true);
 
         try {
-            await organization.inviteMember({ emailAddress: formData.email, role: formData.role })
-            toast.success("Invitation sent successfully");
+            const { data } = await api.post(`/api/workspaces/${currentWorkspace.id}/members`, formData, { headers: { Authorization: `Bearer ${await getToken()}` } });
+            toast.success(data.message);
+            setFormData({ email: "", role: "MEMBER" });
             setIsDialogOpen(false);
+            dispatch(fetchWorkspaces({ getToken }));
         } catch (error) {
             console.log(error);
             toast.error(error.response?.data?.message || error.message);
@@ -38,11 +43,11 @@ const InviteMemberDialog = ({ isDialogOpen, setIsDialogOpen }) => {
                 {/* Header */}
                 <div className="mb-4">
                     <h2 className="text-xl font-bold flex items-center gap-2">
-                        <UserPlus className="size-5 text-zinc-900 dark:text-zinc-200" /> Invite Team Member
+                        <UserPlus className="size-5 text-zinc-900 dark:text-zinc-200" /> Add Team Member
                     </h2>
                     {currentWorkspace && (
                         <p className="text-sm text-zinc-700 dark:text-zinc-400">
-                            Inviting to workspace: <span className="text-blue-600 dark:text-blue-400">{currentWorkspace.name}</span>
+                            Adding to workspace: <span className="text-blue-600 dark:text-blue-400">{currentWorkspace.name}</span>
                         </p>
                     )}
                 </div>
@@ -60,12 +65,14 @@ const InviteMemberDialog = ({ isDialogOpen, setIsDialogOpen }) => {
                         </div>
                     </div>
 
+                    <p className="text-xs text-zinc-500 dark:text-zinc-400 -mt-2">The person must already have an account.</p>
+
                     {/* Role */}
                     <div className="space-y-2">
                         <label className="text-sm font-medium text-zinc-900 dark:text-zinc-200">Role</label>
                         <select value={formData.role} onChange={(e) => setFormData({ ...formData, role: e.target.value })} className="w-full rounded border border-zinc-300 dark:border-zinc-700 dark:bg-zinc-900 text-zinc-900 dark:text-zinc-200 py-2 px-3 mt-1 focus:outline-none focus:border-blue-500 text-sm" >
-                            <option value="org:member">Member</option>
-                            <option value="org:admin">Admin</option>
+                            <option value="MEMBER">Member</option>
+                            <option value="ADMIN">Admin</option>
                         </select>
                     </div>
 
@@ -75,7 +82,7 @@ const InviteMemberDialog = ({ isDialogOpen, setIsDialogOpen }) => {
                             Cancel
                         </button>
                         <button type="submit" disabled={isSubmitting || !currentWorkspace} className="px-5 py-2 rounded text-sm bg-gradient-to-br from-blue-500 to-blue-600 text-white disabled:opacity-50 hover:opacity-90 transition" >
-                            {isSubmitting ? "Sending..." : "Send Invitation"}
+                            {isSubmitting ? "Adding..." : "Add Member"}
                         </button>
                     </div>
                 </form>
