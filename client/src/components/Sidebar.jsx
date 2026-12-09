@@ -8,7 +8,7 @@ import { NavLink } from 'react-router-dom'
 const Sidebar = ({ isSidebarOpen, setIsSidebarOpen }) => {
 
     const menuItems = [
-        { name: 'Dashboard', href: '/', icon: LayoutDashboardIcon },
+        { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboardIcon },
         { name: 'Projects', href: '/projects', icon: FolderOpenIcon },
         { name: 'Team', href: '/team', icon: UsersIcon },
         { name: 'Settings', href: '/settings', icon: SettingsIcon },
